@@ -3,20 +3,27 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pro Logo Creator - 全功能版</title>
+    <title>Pro Logo Creator - 增强版</title>
     
     <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&family=Pacifico&family=Anton&family=Lobster&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&family=Pacifico&family=Anton&family=Lobster&family=Montserrat:wght@700&family=Open+Sans:wght@600&display=swap" rel="stylesheet">
     
     <style>
-        body { background-color: #f3f4f6; overflow: hidden; }
-        canvas { border: 1px solid #e5e7eb; }
-        .slider { -webkit-appearance: none; width: 100%; height: 6px; background: #ddd; border-radius: 5px; outline: none; }
-        .slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #4f46e5; cursor: pointer; }
+        body { background-color: #f8fafc; overflow: hidden; }
+        /* 自定义滑块样式 */
+        .slider { -webkit-appearance: none; width: 100%; height: 6px; background: #e2e8f0; border-radius: 5px; outline: none; }
+        .slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #4f46e5; cursor: pointer; border: 2px solid white; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+        /* 画布背景纹理 */
+        .canvas-bg { background-image: radial-gradient(#e5e7eb 1px, transparent 1px); background-size: 24px 24px; }
+        /* 滚动条美化 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body>
@@ -26,83 +33,101 @@
     <script type="text/babel">
         const { useState, useEffect, useRef } = React;
 
-        // 图标数据 (简单的 SVG Path 模拟图标库)
-        const ICONS = [
+        // --- 数据定义 ---
+
+        // 通用图形库
+        const SHAPE_ICONS = [
             { name: 'Star', path: 'M 100 0 L 130 60 L 200 70 L 150 110 L 160 180 L 100 150 L 40 180 L 50 110 L 0 70 L 70 60 Z' },
             { name: 'Heart', path: 'M 100 100 A 30 30 0 0 1 160 100 A 30 30 0 0 1 220 100 Q 220 160 160 220 Q 100 160 100 100 Z' },
             { name: 'Bolt', path: 'M 100 0 L 0 100 L 70 100 L 40 200 L 140 100 L 70 100 L 100 0 Z' },
-            { name: 'Cloud', path: 'M 50 50 A 20 20 0 1 1 90 50 A 30 30 0 1 1 150 50 A 20 20 0 1 1 190 50 Q 200 80 150 80 L 50 80 Q 30 80 50 50 Z' }
+            { name: 'Cloud', path: 'M 50 50 A 20 20 0 1 1 90 50 A 30 30 0 1 1 150 50 A 20 20 0 1 1 190 50 Q 200 80 150 80 L 50 80 Q 30 80 50 50 Z' },
+            { name: 'Hexagon', path: 'M 50 0 L 150 0 L 200 86.6 L 150 173.2 L 50 173.2 L 0 86.6 Z' },
+            { name: 'Diamond', path: 'M 100 0 L 200 100 L 100 200 L 0 100 Z' },
+            { name: 'Shield', path: 'M 100 0 C 100 0 0 20 0 100 C 0 180 100 250 100 250 C 100 250 200 180 200 100 C 200 20 100 0 100 0 Z' },
+            { name: 'Drop', path: 'M 100 0 C 100 0 0 100 0 150 A 100 100 0 1 0 200 150 C 200 100 100 0 100 0 Z' },
+        ];
+
+        // 蔬菜库 (新增)
+        const VEGGIE_ICONS = [
+            { name: 'Leaf', path: 'M 100 200 Q 80 100 20 20 Q 100 80 180 20 Q 120 100 100 200 Z' },
+            { name: 'Carrot', path: 'M 50 10 Q 70 10 90 30 L 130 180 Q 140 220 100 240 Q 60 220 70 180 L 110 30 Q 130 10 150 10 Q 100 50 50 10 Z' }, // 简化的胡萝卜形状
+            { name: 'Tomato', path: 'M 100 40 A 60 50 0 1 0 100 160 A 60 50 0 1 0 100 40 M 100 40 L 100 10 M 80 20 L 120 20' }, // 简化的番茄
+            { name: 'Broccoli', path: 'M 100 120 L 100 200 M 80 120 A 40 40 0 1 1 120 120 A 30 30 0 1 1 160 100 A 40 40 0 1 1 80 100 A 30 30 0 1 1 120 120 Z' } // 简化的西兰花
         ];
 
         // 字体列表
-        const FONTS = ['Arial', 'Roboto', 'Pacifico', 'Anton', 'Lobster', 'Times New Roman'];
+        const FONTS = ['Arial', 'Roboto', 'Montserrat', 'Open Sans', 'Pacifico', 'Anton', 'Lobster', 'Times New Roman'];
+
+        // 图标按钮组件（用于侧边栏）
+        const IconButton = ({ icon, onClick }) => (
+            <button onClick={() => onClick(icon.path)} title={icon.name} className="aspect-square p-1 bg-white border border-gray-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-300 hover:shadow-sm transition group flex items-center justify-center">
+                <svg width="24" height="24" viewBox="0 0 250 250" className="group-hover:scale-110 transition-transform">
+                    <path d={icon.path} fill="#64748b" className="group-hover:fill-indigo-600 transition-colors" />
+                </svg>
+            </button>
+        );
+
 
         function App() {
-            const canvasRef = useRef(null);
             const [fabricCanvas, setFabricCanvas] = useState(null);
             const [selectedObj, setSelectedObj] = useState(null);
-            
-            // 历史记录状态 (Undo/Redo)
             const [history, setHistory] = useState([]);
             const [historyStep, setHistoryStep] = useState(-1);
             const [isHistoryProcessing, setIsHistoryProcessing] = useState(false);
 
-            // 初始化 Canvas
+            // --- 初始化 Canvas (与之前相同) ---
             useEffect(() => {
                 const canvas = new fabric.Canvas('c', {
                     width: 600,
                     height: 600,
                     backgroundColor: '#ffffff',
-                    preserveObjectStacking: true
+                    preserveObjectStacking: true,
+                    selectionColor: 'rgba(79, 70, 229, 0.1)', // 自定义选区颜色
+                    selectionBorderColor: '#4f46e5',
+                    cornerColor: '#4f46e5', // 自定义控制角颜色
+                    cornerSize: 10,
+                    transparentCorners: false
                 });
-
                 setFabricCanvas(canvas);
 
-                // 绑定选择事件
-                const updateSelection = () => {
-                    const active = canvas.getActiveObject();
-                    setSelectedObj(active);
-                };
-
+                const updateSelection = () => setSelectedObj(canvas.getActiveObject());
                 canvas.on('selection:created', updateSelection);
                 canvas.on('selection:updated', updateSelection);
                 canvas.on('selection:cleared', () => setSelectedObj(null));
-
-                // 绑定修改事件用于历史记录
                 canvas.on('object:modified', () => saveHistory(canvas));
-                canvas.on('object:added', () => {
-                    if(!isHistoryProcessing) saveHistory(canvas);
-                });
-                
-                // 初始化保存一次历史
+                canvas.on('object:added', () => { if(!isHistoryProcessing) saveHistory(canvas); });
                 saveHistory(canvas);
 
-                return () => canvas.dispose();
+                // 添加键盘删除事件监听
+                const handleKeyDown = (e) => {
+                    if ((e.key === 'Delete' || e.key === 'Backspace') && canvas.getActiveObject()) {
+                        deleteSelected(canvas);
+                    }
+                };
+                window.addEventListener('keydown', handleKeyDown);
+
+                return () => {
+                    canvas.dispose();
+                    window.removeEventListener('keydown', handleKeyDown);
+                };
             }, []);
 
-            // --- 核心功能实现 ---
-
-            // 1. 历史记录 (Undo/Redo)
+            // --- 核心功能函数 (逻辑保持不变，提取了 deleteSelected) ---
             const saveHistory = (canvasInstance) => {
-                if(isHistoryProcessing) return;
-                
+                if(isHistoryProcessing || !canvasInstance) return;
                 const json = JSON.stringify(canvasInstance.toJSON());
-                setHistory(prev => {
-                    const newHistory = prev.slice(0, historyStep + 1);
-                    newHistory.push(json);
-                    return newHistory;
-                });
+                setHistory(prev => [...prev.slice(0, historyStep + 1), json]);
                 setHistoryStep(prev => prev + 1);
             };
 
             const undo = () => {
                 if (historyStep > 0) {
                     setIsHistoryProcessing(true);
-                    const newStep = historyStep - 1;
-                    fabricCanvas.loadFromJSON(history[newStep], () => {
+                    fabricCanvas.loadFromJSON(history[historyStep - 1], () => {
                         fabricCanvas.renderAll();
-                        setHistoryStep(newStep);
+                        setHistoryStep(historyStep - 1);
                         setIsHistoryProcessing(false);
+                        setSelectedObj(null); // 撤销后清除选中状态比较安全
                     });
                 }
             };
@@ -110,213 +135,239 @@
             const redo = () => {
                 if (historyStep < history.length - 1) {
                     setIsHistoryProcessing(true);
-                    const newStep = historyStep + 1;
-                    fabricCanvas.loadFromJSON(history[newStep], () => {
+                    fabricCanvas.loadFromJSON(history[historyStep + 1], () => {
                         fabricCanvas.renderAll();
-                        setHistoryStep(newStep);
+                        setHistoryStep(historyStep + 1);
                         setIsHistoryProcessing(false);
+                        setSelectedObj(null);
                     });
                 }
             };
 
-            // 2. 添加元素
             const addRect = () => {
-                const rect = new fabric.Rect({ left: 100, top: 100, fill: '#3b82f6', width: 100, height: 100 });
-                fabricCanvas.add(rect);
-                fabricCanvas.setActiveObject(rect);
-                saveHistory(fabricCanvas);
+                const rect = new fabric.Rect({ left: 250, top: 250, fill: '#3b82f6', width: 100, height: 100 });
+                fabricCanvas.add(rect).setActiveObject(rect);
             };
-
             const addCircle = () => {
-                const circle = new fabric.Circle({ left: 200, top: 200, fill: '#ef4444', radius: 50 });
-                fabricCanvas.add(circle);
-                fabricCanvas.setActiveObject(circle);
-                saveHistory(fabricCanvas);
+                const circle = new fabric.Circle({ left: 250, top: 250, fill: '#ef4444', radius: 50 });
+                fabricCanvas.add(circle).setActiveObject(circle);
             };
-
             const addText = () => {
-                const text = new fabric.IText('Logo Name', { left: 150, top: 250, fontFamily: 'Roboto', fontSize: 40, fill: '#333' });
-                fabricCanvas.add(text);
-                fabricCanvas.setActiveObject(text);
-                saveHistory(fabricCanvas);
+                const text = new fabric.IText('Logo', { left: 250, top: 250, fontFamily: 'Montserrat', fontSize: 60, fill: '#1e293b', fontWeight: 'bold' });
+                fabricCanvas.add(text).setActiveObject(text);
             };
-
             const addIcon = (pathData) => {
                 const path = new fabric.Path(pathData);
-                path.set({ left: 150, top: 150, fill: '#10b981', scaleX: 0.5, scaleY: 0.5 });
-                fabricCanvas.add(path);
-                fabricCanvas.setActiveObject(path);
-                saveHistory(fabricCanvas);
+                // 将图标缩放到合适的大小并居中
+                path.scaleToWidth(100);
+                path.set({ left: 250, top: 250, fill: '#10b981', originX: 'center', originY: 'center' });
+                fabricCanvas.add(path).setActiveObject(path);
             }
-
-            // 3. 图片上传
             const handleImageUpload = (e) => {
+                if (!e.target.files[0]) return;
                 const reader = new FileReader();
                 reader.onload = function (event) {
                     const imgObj = new Image();
                     imgObj.src = event.target.result;
                     imgObj.onload = function () {
                         const imgInstance = new fabric.Image(imgObj);
-                        imgInstance.scaleToWidth(200);
-                        fabricCanvas.add(imgInstance);
-                        fabricCanvas.setActiveObject(imgInstance);
-                        saveHistory(fabricCanvas);
+                        imgInstance.scaleToWidth(250);
+                        imgInstance.set({ left: 300, top: 300, originX: 'center', originY: 'center' });
+                        fabricCanvas.add(imgInstance).setActiveObject(imgInstance);
                     }
                 }
                 reader.readAsDataURL(e.target.files[0]);
+                e.target.value = ''; // 重置 input 以便重复上传同一文件
             }
 
-            // 4. 修改属性
             const updateProperty = (key, value) => {
                 if (fabricCanvas && selectedObj) {
                     selectedObj.set(key, value);
-                    if(key === 'fontFamily') {
-                        // 字体需要重绘稍微特殊一点
-                        selectedObj.set('fontFamily', value);
-                    }
-                    fabricCanvas.requestRenderAll();
-                    saveHistory(fabricCanvas); // 每次属性修改都保存历史有点重，实际开发可以用 debounce
-                }
-            };
-
-            const deleteSelected = () => {
-                if (fabricCanvas && selectedObj) {
-                    fabricCanvas.remove(selectedObj);
-                    fabricCanvas.discardActiveObject();
+                    if(key === 'fontFamily') selectedObj.set('fontFamily', value);
                     fabricCanvas.requestRenderAll();
                     saveHistory(fabricCanvas);
                 }
             };
 
-            // 图层管理
+            const deleteSelected = (canvasInstance = fabricCanvas) => {
+                const active = canvasInstance.getActiveObject();
+                if (active) {
+                    canvasInstance.remove(active);
+                    canvasInstance.discardActiveObject();
+                    canvasInstance.requestRenderAll();
+                    saveHistory(canvasInstance);
+                    setSelectedObj(null);
+                }
+            };
+
             const bringToFront = () => { if(selectedObj) { selectedObj.bringToFront(); saveHistory(fabricCanvas); } };
             const sendToBack = () => { if(selectedObj) { selectedObj.sendToBack(); saveHistory(fabricCanvas); } };
 
-            // 5. 导出
             const download = () => {
                 fabricCanvas.discardActiveObject();
                 fabricCanvas.renderAll();
-                const dataURL = fabricCanvas.toDataURL({ format: 'png', multiplier: 4 }); // 4倍高清
+                const dataURL = fabricCanvas.toDataURL({ format: 'png', multiplier: 4 });
                 const link = document.createElement('a');
-                link.download = 'my-awesome-logo.png';
+                link.download = 'logo-design.png';
                 link.href = dataURL;
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
             };
 
+            // --- 渲染 UI ---
             return (
-                <div className="flex h-screen text-gray-800 font-sans">
+                <div className="flex h-screen text-slate-700 font-sans bg-slate-50">
                     
-                    {/* 左侧工具栏 */}
-                    <div className="w-64 bg-white border-r border-gray-200 flex flex-col p-4 shadow-sm z-10 overflow-y-auto">
-                        <div className="flex items-center gap-2 mb-6">
-                            <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold">L</div>
-                            <h1 className="text-xl font-bold text-gray-800">LogoMaker</h1>
+                    {/* === 左侧工具栏 (UI优化重点) === */}
+                    <div className="w-72 bg-white border-r border-slate-200 flex flex-col shadow-sm z-10">
+                        {/* 标题栏 */}
+                        <div className="h-16 flex items-center px-5 border-b border-slate-100 shrink-0">
+                            <div className="w-8 h-8 bg-gradient-to-tr from-indigo-600 to-purple-500 rounded-lg flex items-center justify-center text-white font-bold text-lg mr-3 shadow-sm">L</div>
+                            <h1 className="text-xl font-bold text-slate-800 tracking-tight">Logo<span className="text-indigo-600">Master</span></h1>
                         </div>
 
-                        <div className="space-y-4">
+                        {/* 可滚动的内容区域 */}
+                        <div className="flex-1 overflow-y-auto p-5 space-y-8 custom-scrollbar">
+                            
+                            {/* 文字与图片 */}
                             <div>
-                                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">基础图形</h3>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button onClick={addRect} className="p-3 bg-gray-50 hover:bg-indigo-50 border rounded text-sm hover:border-indigo-300 transition">⬜ 矩形</button>
-                                    <button onClick={addCircle} className="p-3 bg-gray-50 hover:bg-indigo-50 border rounded text-sm hover:border-indigo-300 transition">⭕ 圆形</button>
+                                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">基础组件</h3>
+                                <div className="grid gap-3">
+                                    <button onClick={addText} className="flex items-center justify-center gap-2 w-full py-3 bg-white border-2 border-slate-100 rounded-xl font-bold text-slate-700 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all group shadow-sm">
+                                        <span className="text-xl group-hover:scale-110 transition">T</span> 添加文字标题
+                                    </button>
+                                    <label className="flex items-center justify-center gap-2 w-full py-3 bg-white border-2 border-dashed border-slate-300 rounded-xl font-medium text-slate-600 cursor-pointer hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all group">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 group-hover:-translate-y-0.5 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                        上传本地图片
+                                        <input type="file" className="hidden" onChange={handleImageUpload} accept="image/*" />
+                                    </label>
                                 </div>
                             </div>
 
+                            {/* 基础几何 */}
                             <div>
-                                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">文字 & 资源</h3>
-                                <button onClick={addText} className="w-full p-3 mb-2 bg-gray-50 hover:bg-indigo-50 border rounded text-sm text-left font-bold">🅰️ 添加标题</button>
-                                <label className="w-full p-3 bg-gray-50 hover:bg-indigo-50 border rounded text-sm text-left flex items-center cursor-pointer">
-                                    🖼️ 上传图片
-                                    <input type="file" className="hidden" onChange={handleImageUpload} accept="image/*" />
-                                </label>
+                                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">基础几何</h3>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <button onClick={addRect} className="h-14 bg-white border border-slate-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-300 transition flex items-center justify-center shadow-sm"><div className="w-6 h-6 bg-blue-500 rounded-sm"></div></button>
+                                    <button onClick={addCircle} className="h-14 bg-white border border-slate-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-300 transition flex items-center justify-center shadow-sm"><div className="w-6 h-6 bg-red-500 rounded-full"></div></button>
+                                </div>
                             </div>
 
+                            {/* 通用图标 (新布局) */}
                             <div>
-                                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">图标库</h3>
+                                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">更多图形</h3>
                                 <div className="grid grid-cols-4 gap-2">
-                                    {ICONS.map((icon, idx) => (
-                                        <button key={idx} onClick={() => addIcon(icon.path)} title={icon.name} className="p-2 border rounded hover:bg-indigo-100 flex items-center justify-center">
-                                            <svg width="20" height="20" viewBox="0 0 250 250">
-                                                <path d={icon.path} fill="#4b5563" />
-                                            </svg>
-                                        </button>
-                                    ))}
+                                    {SHAPE_ICONS.map((icon, idx) => <IconButton key={idx} icon={icon} onClick={addIcon} />)}
                                 </div>
                             </div>
-                        </div>
 
-                        <div className="mt-auto pt-4 border-t">
-                            <button onClick={download} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium shadow-lg transition">
-                                💾 导出高清 Logo
+                            {/* 蔬菜图标 (新加入) */}
+                            <div>
+                                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 text-green-600">蔬菜 & 自然</h3>
+                                <div className="grid grid-cols-4 gap-2">
+                                    {VEGGIE_ICONS.map((icon, idx) => <IconButton key={idx} icon={icon} onClick={addIcon} />)}
+                                </div>
+                            </div>
+
+                        </div>
+                        
+                        {/* 底部导出按钮 */}
+                        <div className="p-5 border-t border-slate-100 bg-white shrink-0">
+                            <button onClick={download} className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                                导出 PNG (高清)
                             </button>
                         </div>
                     </div>
 
-                    {/* 中间画布区域 */}
-                    <div className="flex-1 bg-gray-100 flex flex-col relative">
+                    {/* === 中间画布区域 (UI优化) === */}
+                    <div className="flex-1 flex flex-col relative canvas-bg">
                         {/* 顶部工具条 */}
-                        <div className="h-14 bg-white border-b flex items-center justify-between px-6 shadow-sm">
-                            <div className="text-sm text-gray-500">画布尺寸: 600 x 600 px</div>
-                            <div className="flex gap-2">
-                                <button onClick={undo} disabled={historyStep <= 0} className={`px-3 py-1 rounded text-sm ${historyStep <= 0 ? 'text-gray-300' : 'hover:bg-gray-100 text-gray-600'}`}>↩️ 撤销</button>
-                                <button onClick={redo} disabled={historyStep >= history.length - 1} className={`px-3 py-1 rounded text-sm ${historyStep >= history.length - 1 ? 'text-gray-300' : 'hover:bg-gray-100 text-gray-600'}`}>↪️ 重做</button>
+                        <div className="h-16 bg-white/80 backdrop-blur-sm border-b border-slate-200 flex items-center justify-between px-8 shadow-sm z-[5]">
+                            <div className="text-sm font-medium text-slate-500 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>
+                                画布尺寸: 600 x 600 px
+                            </div>
+                            <div className="flex gap-2 bg-slate-100 p-1 rounded-lg">
+                                <button onClick={undo} disabled={historyStep <= 0} className={`px-4 py-1.5 rounded-md text-sm font-medium transition flex items-center gap-1 ${historyStep <= 0 ? 'text-slate-400 cursor-not-allowed' : 'bg-white text-slate-700 shadow-sm hover:text-indigo-600'}`}>
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" /></svg> 撤销
+                                </button>
+                                <button onClick={redo} disabled={historyStep >= history.length - 1} className={`px-4 py-1.5 rounded-md text-sm font-medium transition flex items-center gap-1 ${historyStep >= history.length - 1 ? 'text-slate-400 cursor-not-allowed' : 'bg-white text-slate-700 shadow-sm hover:text-indigo-600'}`}>
+                                    重做 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
+                                </button>
                             </div>
                         </div>
 
                         {/* 画布容器 */}
-                        <div className="flex-1 flex justify-center items-center overflow-auto p-10">
-                            <div className="shadow-2xl bg-white">
+                        <div className="flex-1 flex justify-center items-center overflow-auto p-8">
+                            {/* 添加了更深的阴影和边框，使其看起来像漂浮的设计稿 */}
+                            <div className="shadow-2xl border-[4px] border-white rounded-sm bg-white">
                                 <canvas id="c"></canvas>
                             </div>
                         </div>
                     </div>
 
-                    {/* 右侧属性面板 */}
-                    <div className="w-72 bg-white border-l border-gray-200 p-5 shadow-sm overflow-y-auto">
-                        <h3 className="font-bold text-lg mb-4 text-gray-800">属性面板</h3>
+                    {/* === 右侧属性面板 (UI优化) === */}
+                    <div className="w-80 bg-white border-l border-slate-200 p-6 shadow-sm overflow-y-auto z-10 flex flex-col">
+                        <div className="h-10 flex items-center mb-6 shrink-0">
+                            <h3 className="font-bold text-lg text-slate-800 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-indigo-500" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.532 1.532 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.532 1.532 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" /></svg>
+                                属性调整
+                            </h3>
+                        </div>
 
                         {!selectedObj ? (
-                            <div className="text-center text-gray-400 mt-10">
-                                <p>请选择画布上的元素<br/>以进行编辑</p>
+                            <div className="flex-1 flex flex-col items-center justify-center text-center text-slate-400 mb-10">
+                                <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-4 border-2 border-dashed border-slate-200">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" /></svg>
+                                </div>
+                                <p className="font-medium">没有选中元素</p>
+                                <p className="text-sm mt-1">请在画布上点击一个元素<br/>以开始编辑它的属性</p>
                             </div>
                         ) : (
-                            <div className="space-y-6">
+                            <div className="space-y-8 flex-1">
                                 {/* 颜色设置 */}
                                 <div>
-                                    <label className="block text-xs font-semibold text-gray-500 mb-1">填充颜色</label>
-                                    <div className="flex items-center gap-2">
+                                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">填充颜色</label>
+                                    <div className="flex items-center gap-3 p-2 border border-slate-200 rounded-xl bg-slate-50">
                                         <input 
                                             type="color" 
                                             value={selectedObj.fill || '#000000'} 
                                             onChange={(e) => updateProperty('fill', e.target.value)}
-                                            className="w-10 h-10 p-0 border-0 rounded cursor-pointer"
+                                            className="w-12 h-12 p-0 border-0 rounded-lg cursor-pointer shrink-0 shadow-sm"
                                         />
-                                        <span className="text-sm text-gray-600">{selectedObj.fill}</span>
+                                        <div className="flex-1">
+                                            <div className="text-xs text-slate-400 mb-1">HEX Code</div>
+                                            <input type="text" value={selectedObj.fill} readOnly className="font-mono text-sm text-slate-700 bg-transparent w-full focus:outline-none uppercase" />
+                                        </div>
                                     </div>
                                 </div>
 
                                 {/* 字体设置 (仅文本可见) */}
                                 {selectedObj.type === 'i-text' && (
                                     <div>
-                                        <label className="block text-xs font-semibold text-gray-500 mb-1">字体选择</label>
+                                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">字体样式</label>
                                         <select 
                                             value={selectedObj.fontFamily} 
                                             onChange={(e) => updateProperty('fontFamily', e.target.value)}
-                                            className="w-full p-2 border rounded bg-white text-sm"
+                                            className="w-full p-3 border border-slate-200 rounded-xl bg-white text-slate-700 text-sm shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none appearance-none"
+                                            style={{fontFamily: selectedObj.fontFamily, backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e")`, backgroundPosition: `right 0.75rem center`, backgroundRepeat: `no-repeat`, backgroundSize: `1.25rem 1.25rem`, paddingRight: '2.5rem' }}
                                         >
-                                            {FONTS.map(font => <option key={font} value={font}>{font}</option>)}
+                                            {FONTS.map(font => <option key={font} value={font} style={{fontFamily: font}}>{font}</option>)}
                                         </select>
                                     </div>
                                 )}
 
                                 {/* 透明度 */}
                                 <div>
-                                    <label className="block text-xs font-semibold text-gray-500 mb-1">透明度: {Math.round((selectedObj.opacity || 1) * 100)}%</label>
+                                    <div className="flex items-center justify-between mb-3">
+                                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">透明度</label>
+                                        <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded">{Math.round((selectedObj.opacity || 1) * 100)}%</span>
+                                    </div>
                                     <input 
                                         type="range" 
-                                        min="0" max="1" step="0.1" 
+                                        min="0" max="1" step="0.01" 
                                         value={selectedObj.opacity || 1}
                                         onChange={(e) => updateProperty('opacity', parseFloat(e.target.value))}
                                         className="slider"
@@ -325,18 +376,25 @@
 
                                 {/* 图层操作 */}
                                 <div>
-                                    <label className="block text-xs font-semibold text-gray-500 mb-2">图层顺序</label>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <button onClick={bringToFront} className="px-3 py-2 bg-gray-100 rounded hover:bg-gray-200 text-xs">⬆️ 置顶</button>
-                                        <button onClick={sendToBack} className="px-3 py-2 bg-gray-100 rounded hover:bg-gray-200 text-xs">⬇️ 置底</button>
+                                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">图层顺序</label>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <button onClick={bringToFront} className="px-4 py-3 bg-white border border-slate-200 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 text-xs font-medium transition flex items-center justify-center gap-2">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
+                                            移到顶层
+                                        </button>
+                                        <button onClick={sendToBack} className="px-4 py-3 bg-white border border-slate-200 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 text-xs font-medium transition flex items-center justify-center gap-2">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
+                                            移到底层
+                                        </button>
                                     </div>
                                 </div>
 
-                                <hr className="border-gray-100" />
-
-                                <button onClick={deleteSelected} className="w-full py-2 bg-red-50 text-red-600 rounded hover:bg-red-100 border border-red-200 text-sm font-medium transition">
-                                    🗑️ 删除元素
-                                </button>
+                                <div className="mt-auto pt-6">
+                                    <button onClick={() => deleteSelected()} className="w-full py-3.5 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 hover:text-red-700 border border-red-100 text-sm font-bold transition flex items-center justify-center gap-2">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                        删除选中元素 (Del)
+                                    </button>
+                                </div>
                             </div>
                         )}
                     </div>
