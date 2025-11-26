@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Logo Creator - 全功能版</title>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&family=Pacifico&family=Anton&family=Lobster&display=swap" rel="stylesheet">
+    
+    <style>
+        body { background-color: #f3f4f6; overflow: hidden; }
+        canvas { border: 1px solid #e5e7eb; }
+        .slider { -webkit-appearance: none; width: 100%; height: 6px; background: #ddd; border-radius: 5px; outline: none; }
+        .slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #4f46e5; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // 图标数据 (简单的 SVG Path 模拟图标库)
+        const ICONS = [
+            { name: 'Star', path: 'M 100 0 L 130 60 L 200 70 L 150 110 L 160 180 L 100 150 L 40 180 L 50 110 L 0 70 L 70 60 Z' },
+            { name: 'Heart', path: 'M 100 100 A 30 30 0 0 1 160 100 A 30 30 0 0 1 220 100 Q 220 160 160 220 Q 100 160 100 100 Z' },
+            { name: 'Bolt', path: 'M 100 0 L 0 100 L 70 100 L 40 200 L 140 100 L 70 100 L 100 0 Z' },
+            { name: 'Cloud', path: 'M 50 50 A 20 20 0 1 1 90 50 A 30 30 0 1 1 150 50 A 20 20 0 1 1 190 50 Q 200 80 150 80 L 50 80 Q 30 80 50 50 Z' }
+        ];
+
+        // 字体列表
+        const FONTS = ['Arial', 'Roboto', 'Pacifico', 'Anton', 'Lobster', 'Times New Roman'];
+
+        function App() {
+            const canvasRef = useRef(null);
+            const [fabricCanvas, setFabricCanvas] = useState(null);
+            const [selectedObj, setSelectedObj] = useState(null);
+            
+            // 历史记录状态 (Undo/Redo)
+            const [history, setHistory] = useState([]);
+            const [historyStep, setHistoryStep] = useState(-1);
+            const [isHistoryProcessing, setIsHistoryProcessing] = useState(false);
+
+            // 初始化 Canvas
+            useEffect(() => {
+                const canvas = new fabric.Canvas('c', {
+                    width: 600,
+                    height: 600,
+                    backgroundColor: '#ffffff',
+                    preserveObjectStacking: true
+                });
+
+                setFabricCanvas(canvas);
+
+                // 绑定选择事件
+                const updateSelection = () => {
+                    const active = canvas.getActiveObject();
+                    setSelectedObj(active);
+                };
+
+                canvas.on('selection:created', updateSelection);
+                canvas.on('selection:updated', updateSelection);
+                canvas.on('selection:cleared', () => setSelectedObj(null));
+
+                // 绑定修改事件用于历史记录
+                canvas.on('object:modified', () => saveHistory(canvas));
+                canvas.on('object:added', () => {
+                    if(!isHistoryProcessing) saveHistory(canvas);
+                });
+                
+                // 初始化保存一次历史
+                saveHistory(canvas);
+
+                return () => canvas.dispose();
+            }, []);
+
+            // --- 核心功能实现 ---
+
+            // 1. 历史记录 (Undo/Redo)
+            const saveHistory = (canvasInstance) => {
+                if(isHistoryProcessing) return;
+                
+                const json = JSON.stringify(canvasInstance.toJSON());
+                setHistory(prev => {
+                    const newHistory = prev.slice(0, historyStep + 1);
+                    newHistory.push(json);
+                    return newHistory;
+                });
+                setHistoryStep(prev => prev + 1);
+            };
+
+            const undo = () => {
+                if (historyStep > 0) {
+                    setIsHistoryProcessing(true);
+                    const newStep = historyStep - 1;
+                    fabricCanvas.loadFromJSON(history[newStep], () => {
+                        fabricCanvas.renderAll();
+                        setHistoryStep(newStep);
+                        setIsHistoryProcessing(false);
+                    });
+                }
+            };
+
+            const redo = () => {
+                if (historyStep < history.length - 1) {
+                    setIsHistoryProcessing(true);
+                    const newStep = historyStep + 1;
+                    fabricCanvas.loadFromJSON(history[newStep], () => {
+                        fabricCanvas.renderAll();
+                        setHistoryStep(newStep);
+                        setIsHistoryProcessing(false);
+                    });
+                }
+            };
+
+            // 2. 添加元素
+            const addRect = () => {
+                const rect = new fabric.Rect({ left: 100, top: 100, fill: '#3b82f6', width: 100, height: 100 });
+                fabricCanvas.add(rect);
+                fabricCanvas.setActiveObject(rect);
+                saveHistory(fabricCanvas);
+            };
+
+            const addCircle = () => {
+                const circle = new fabric.Circle({ left: 200, top: 200, fill: '#ef4444', radius: 50 });
+                fabricCanvas.add(circle);
+                fabricCanvas.setActiveObject(circle);
+                saveHistory(fabricCanvas);
+            };
+
+            const addText = () => {
+                const text = new fabric.IText('Logo Name', { left: 150, top: 250, fontFamily: 'Roboto', fontSize: 40, fill: '#333' });
+                fabricCanvas.add(text);
+                fabricCanvas.setActiveObject(text);
+                saveHistory(fabricCanvas);
+            };
+
+            const addIcon = (pathData) => {
+                const path = new fabric.Path(pathData);
+                path.set({ left: 150, top: 150, fill: '#10b981', scaleX: 0.5, scaleY: 0.5 });
+                fabricCanvas.add(path);
+                fabricCanvas.setActiveObject(path);
+                saveHistory(fabricCanvas);
+            }
+
+            // 3. 图片上传
+            const handleImageUpload = (e) => {
+                const reader = new FileReader();
+                reader.onload = function (event) {
+                    const imgObj = new Image();
+                    imgObj.src = event.target.result;
+                    imgObj.onload = function () {
+                        const imgInstance = new fabric.Image(imgObj);
+                        imgInstance.scaleToWidth(200);
+                        fabricCanvas.add(imgInstance);
+                        fabricCanvas.setActiveObject(imgInstance);
+                        saveHistory(fabricCanvas);
+                    }
+                }
+                reader.readAsDataURL(e.target.files[0]);
+            }
+
+            // 4. 修改属性
+            const updateProperty = (key, value) => {
+                if (fabricCanvas && selectedObj) {
+                    selectedObj.set(key, value);
+                    if(key === 'fontFamily') {
+                        // 字体需要重绘稍微特殊一点
+                        selectedObj.set('fontFamily', value);
+                    }
+                    fabricCanvas.requestRenderAll();
+                    saveHistory(fabricCanvas); // 每次属性修改都保存历史有点重，实际开发可以用 debounce
+                }
+            };
+
+            const deleteSelected = () => {
+                if (fabricCanvas && selectedObj) {
+                    fabricCanvas.remove(selectedObj);
+                    fabricCanvas.discardActiveObject();
+                    fabricCanvas.requestRenderAll();
+                    saveHistory(fabricCanvas);
+                }
+            };
+
+            // 图层管理
+            const bringToFront = () => { if(selectedObj) { selectedObj.bringToFront(); saveHistory(fabricCanvas); } };
+            const sendToBack = () => { if(selectedObj) { selectedObj.sendToBack(); saveHistory(fabricCanvas); } };
+
+            // 5. 导出
+            const download = () => {
+                fabricCanvas.discardActiveObject();
+                fabricCanvas.renderAll();
+                const dataURL = fabricCanvas.toDataURL({ format: 'png', multiplier: 4 }); // 4倍高清
+                const link = document.createElement('a');
+                link.download = 'my-awesome-logo.png';
+                link.href = dataURL;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+
+            return (
+                <div className="flex h-screen text-gray-800 font-sans">
+                    
+                    {/* 左侧工具栏 */}
+                    <div className="w-64 bg-white border-r border-gray-200 flex flex-col p-4 shadow-sm z-10 overflow-y-auto">
+                        <div className="flex items-center gap-2 mb-6">
+                            <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold">L</div>
+                            <h1 className="text-xl font-bold text-gray-800">LogoMaker</h1>
+                        </div>
+
+                        <div className="space-y-4">
+                            <div>
+                                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">基础图形</h3>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button onClick={addRect} className="p-3 bg-gray-50 hover:bg-indigo-50 border rounded text-sm hover:border-indigo-300 transition">⬜ 矩形</button>
+                                    <button onClick={addCircle} className="p-3 bg-gray-50 hover:bg-indigo-50 border rounded text-sm hover:border-indigo-300 transition">⭕ 圆形</button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">文字 & 资源</h3>
+                                <button onClick={addText} className="w-full p-3 mb-2 bg-gray-50 hover:bg-indigo-50 border rounded text-sm text-left font-bold">🅰️ 添加标题</button>
+                                <label className="w-full p-3 bg-gray-50 hover:bg-indigo-50 border rounded text-sm text-left flex items-center cursor-pointer">
+                                    🖼️ 上传图片
+                                    <input type="file" className="hidden" onChange={handleImageUpload} accept="image/*" />
+                                </label>
+                            </div>
+
+                            <div>
+                                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">图标库</h3>
+                                <div className="grid grid-cols-4 gap-2">
+                                    {ICONS.map((icon, idx) => (
+                                        <button key={idx} onClick={() => addIcon(icon.path)} title={icon.name} className="p-2 border rounded hover:bg-indigo-100 flex items-center justify-center">
+                                            <svg width="20" height="20" viewBox="0 0 250 250">
+                                                <path d={icon.path} fill="#4b5563" />
+                                            </svg>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="mt-auto pt-4 border-t">
+                            <button onClick={download} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium shadow-lg transition">
+                                💾 导出高清 Logo
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* 中间画布区域 */}
+                    <div className="flex-1 bg-gray-100 flex flex-col relative">
+                        {/* 顶部工具条 */}
+                        <div className="h-14 bg-white border-b flex items-center justify-between px-6 shadow-sm">
+                            <div className="text-sm text-gray-500">画布尺寸: 600 x 600 px</div>
+                            <div className="flex gap-2">
+                                <button onClick={undo} disabled={historyStep <= 0} className={`px-3 py-1 rounded text-sm ${historyStep <= 0 ? 'text-gray-300' : 'hover:bg-gray-100 text-gray-600'}`}>↩️ 撤销</button>
+                                <button onClick={redo} disabled={historyStep >= history.length - 1} className={`px-3 py-1 rounded text-sm ${historyStep >= history.length - 1 ? 'text-gray-300' : 'hover:bg-gray-100 text-gray-600'}`}>↪️ 重做</button>
+                            </div>
+                        </div>
+
+                        {/* 画布容器 */}
+                        <div className="flex-1 flex justify-center items-center overflow-auto p-10">
+                            <div className="shadow-2xl bg-white">
+                                <canvas id="c"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 右侧属性面板 */}
+                    <div className="w-72 bg-white border-l border-gray-200 p-5 shadow-sm overflow-y-auto">
+                        <h3 className="font-bold text-lg mb-4 text-gray-800">属性面板</h3>
+
+                        {!selectedObj ? (
+                            <div className="text-center text-gray-400 mt-10">
+                                <p>请选择画布上的元素<br/>以进行编辑</p>
+                            </div>
+                        ) : (
+                            <div className="space-y-6">
+                                {/* 颜色设置 */}
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-500 mb-1">填充颜色</label>
+                                    <div className="flex items-center gap-2">
+                                        <input 
+                                            type="color" 
+                                            value={selectedObj.fill || '#000000'} 
+                                            onChange={(e) => updateProperty('fill', e.target.value)}
+                                            className="w-10 h-10 p-0 border-0 rounded cursor-pointer"
+                                        />
+                                        <span className="text-sm text-gray-600">{selectedObj.fill}</span>
+                                    </div>
+                                </div>
+
+                                {/* 字体设置 (仅文本可见) */}
+                                {selectedObj.type === 'i-text' && (
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-500 mb-1">字体选择</label>
+                                        <select 
+                                            value={selectedObj.fontFamily} 
+                                            onChange={(e) => updateProperty('fontFamily', e.target.value)}
+                                            className="w-full p-2 border rounded bg-white text-sm"
+                                        >
+                                            {FONTS.map(font => <option key={font} value={font}>{font}</option>)}
+                                        </select>
+                                    </div>
+                                )}
+
+                                {/* 透明度 */}
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-500 mb-1">透明度: {Math.round((selectedObj.opacity || 1) * 100)}%</label>
+                                    <input 
+                                        type="range" 
+                                        min="0" max="1" step="0.1" 
+                                        value={selectedObj.opacity || 1}
+                                        onChange={(e) => updateProperty('opacity', parseFloat(e.target.value))}
+                                        className="slider"
+                                    />
+                                </div>
+
+                                {/* 图层操作 */}
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-500 mb-2">图层顺序</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button onClick={bringToFront} className="px-3 py-2 bg-gray-100 rounded hover:bg-gray-200 text-xs">⬆️ 置顶</button>
+                                        <button onClick={sendToBack} className="px-3 py-2 bg-gray-100 rounded hover:bg-gray-200 text-xs">⬇️ 置底</button>
+                                    </div>
+                                </div>
+
+                                <hr className="border-gray-100" />
+
+                                <button onClick={deleteSelected} className="w-full py-2 bg-red-50 text-red-600 rounded hover:bg-red-100 border border-red-200 text-sm font-medium transition">
+                                    🗑️ 删除元素
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
